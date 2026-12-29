@@ -9,18 +9,20 @@ CompileFlags:
       -Wswitch-enum
       -Wnull-dereference
       -Wno-gnu-zero-variadic-macro-arguments
-      -Wno-c2y-extensions,
+      -Wno-c2y-extensions
     ]
   CompilationDatabase: build/
 Diagnostics:
   UnusedIncludes: Strict
   MissingIncludes: Strict
+  Includes:
+    IgnoreHeader: ["bits/.*"]
 InlayHints:
-  Enabled: Yes
-  ParameterNames: Yes
-  DeducedTypes: Yes
+  Enabled: true
+  ParameterNames: true
+  DeducedTypes: true
 Hover:
-  ShowAKA: Yes
+  ShowAKA: true
 ---
 If:
   PathMatch: .*\.(c|h)$
@@ -31,4 +33,4 @@ If:
   PathMatch: .*
   PathExclude: .*\.(c|h)$
 CompileFlags:
-  Add: [-std=c++17]
+  Add: [-std=c++20]

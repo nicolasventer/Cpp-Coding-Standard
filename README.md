@@ -2,9 +2,16 @@
 
 The main goal of the coding rules is **code consistency** _(i.e. regardless of who writes the code)_.  
 To achieve this, the rules should be written so that **it minimizes the number of ways to write the code**.  
-<b>However, these rules are not absolute. <u>Exceptions can be made if justified.</u></b>
+<b>However, these rules are not absolute. <u>Exceptions can be made if justified.</u></b>  
+A justified exception **must be recorded in a comment at the exception site**.
 
-Many of the rules below are enforced or assisted by the tooling files in this repository: [.clang-format](.clang-format), [.clang-tidy](.clang-tidy) and [compile_flags.txt](compile_flags.txt).
+This is a personal standard for **tools / CLIs**, **desktop applications**, and **reusable libraries**.  
+The required dialect is **C++20**. Code is assumed to be **single-threaded**; threading is out of scope.
+
+Many checks are performed by clang-tidy. Identifier case and other tidy-enforced naming rules live in [.clang-tidy](.clang-tidy), not in this document.  
+Format rules, including include order, live in [.clang-format](.clang-format).  
+Compiler warning flags live in [.clangd](.clangd) and [compile_flags.txt](compile_flags.txt).  
+[.clang-tidy.snake](.clang-tidy.snake) is an unofficial alternate tidy config and is not the official style.
 
 <details open><summary><font size="5" id="coding-rules">Coding rules</font></summary>
 
@@ -12,23 +19,27 @@ Rules that describe the way to implement.
 
 - General
   - Friendship: **only when declaring operators** (i.e. `<`, `==`, `<<`, ...)
-  - Shared pointers: **only for instances of interfaces**
-  - Dynamic allocation: **do not use** (i.e. no use of `new`)
+  - Shared pointers: **only for instances of interfaces**. Everything else is held **by value**
+  - Dynamic allocation: **do not use raw `new` / `delete`**. Smart pointers and containers are allowed
   - Exceptions: **do not use**
-  - Cast: if possible, **use `static_cast`**, else `reinterpret_cast`. **Do not use `dynamic_cast` or `C style cast`**
-  - Comments: **for everything**
-  - Asserts: **for all implicit conditions required for correct execution**
+  - Errors: **prefer computing and returning a result**. If an error can occur, **return `bool`** and optionally update in-out parameters
+  - Cast: **use `static_cast` first**, then `const_cast` when needed. Use `reinterpret_cast` **only for representation changes**. **Do not use `dynamic_cast` or `C style cast`**
+  - Comments: **every public API**, plus **non-obvious internals**
+  - Asserts: use the **custom `ASSERT` macro** from [libs/assert/assert.h](libs/assert/assert.h) for contract / programmer errors. The assert **logs and aborts in debug and release**. Recoverable runtime failures **return `bool`**
   - Aliases: **use the `using` keyword instead of the `typedef` keyword**
-  - Lambda: **use `std::function` as the type but declare it with a `lambda function`** (or even better, declared with custom concept `Callable`)
+  - Lambda: **use `std::function` as the stored / passed type**, and declare the callable with a **lambda function**
   - Inheritance: **do not use inheritance** except for interfaces. Prefer composition over inheritance
   - Dead code: **do not use** (no what-if code)
-  - Files: **only one class per file, except for header-only libraries**
+  - Files: **only one class per file**, including header-only libraries
   - Libraries:
-    - Implementation: **should expose only the public interface** (i.e. may require PIMPL pattern)
-    - Publication: **should be published as a header-only library** whose implementation is in `#ifdef IMPLEMENTATION` section
+    - Implementation: **should expose only the public interface**
+    - Publication: **should be published as a header-only library**. Declaration and implementation live in the **same `.hpp`**, with the implementation in a **marked region**
+    - PIMPL: **do not use**
 - Headers
-  - Header inclusion: **no forward declaration**
+  - Header inclusion: **use 'absolute' path** (relative path to src folder)
+  - Forward declaration: **do not use**
   - Header guard: `#pragma once`
+  - Helpers: **place helpers in `namespace detail`**
     - Declaration order
       - Accessibility order:
         1. public
@@ -41,13 +52,10 @@ Rules that describe the way to implement.
         4. Non-static methods
         5. Non-static members
 - Sources
+  - Header inclusion: **use 'absolute' path except for corresponding header**
   - Definition order: **same order as declared**
-    - Include order
-      In alphabetical order for each category:
-      1. Corresponding header
-      2. Standard library headers
-      3. External dependencies headers
-      4. Project headers
+  - Helpers: **place helpers in `namespace detail`**
+  - Include order: **defined by [.clang-format](.clang-format)**
 - Variables
   - Declaration
     - Instruction: **only one declaration per line**. This rule also applies for class members
@@ -58,18 +66,18 @@ Rules that describe the way to implement.
   - Constness: **maximize the constness of variables**
   - Primitive type: **use only strong primitive types** _(e.g. `uint32_t`, `size_t`)_
   - Type: **use the most accurate types** _(e.g. `istringstream` instead of `stringstream`)_
-  - `auto` keyword: **use only for lambda, loop-variable and types that are longer than 15 characters**
+  - `auto` keyword: **use `auto` for locals**. **Spell the type** in public signatures and class members
 - Functions
   - Inline functions: **only for template specialization**. Other inline functions should be avoided
   - Inline methods: **only for setters and getters**
-  - Side effect: **avoid side effect functions**  
-     Exception valid for: data structures, in-out parameters, multiple outputs
+  - Result: **prefer computing and returning a result**. **Avoid mutating variables in a function**
   - `return` instruction: **immediately exit a function when a required condition is not fulfilled**
+  - Overloading: **allowed**, and **preferred for a fixed set of types**. Use templates **only for truly generic code**
   - Parameters
-    - Default value: **allowed**, rule TBD
-    - Passing: **pass primitive types by value, pass any other types by reference**
+    - Default value: **allowed, but should be avoided**
+    - Passing: **pass primitive types by value**, **pass any other types by `const` reference unless mutated**
   - Global scope functions: **do not use**, functions should be placed within a namespace or a class
-  - Static functions: **do not use**. Prefer inline functions over static functions
+  - Static functions: **do not use**. Place helpers in `namespace detail`
 - Structs
   - Usage: use structs for **mainly public attributes and methods**  
     Other rules in `Classes`
@@ -80,12 +88,11 @@ Rules that describe the way to implement.
   - Interface:
     - Usage: use interfaces **when polymorphism is required within a collection** (like array, set, map, ...)
     - Implementation: **should be implemented as a class with only virtual methods**
-  - Sub-classes: **only for PIMPL pattern**
   - Accessibility: **minimize the accessibility of the class members**
   - Constness: **maximize the constness of the member functions**
   - Static: **only for utility functions with private implementation**, use namespaces if no private implementation
 - Namespaces
-  - Usage: use namespaces **for utility functions, for libraries, for converters of enumerators, and for enumerators as flag**
+  - Usage: use namespaces **for utility functions, for libraries, for converters of enumerators, for enumerators as flag, and for `detail` helpers**
   - `using` instruction: **`using namespace` instruction should be avoided** or used in a function scope or namespace scope (not in global scope)
 - Enumerators
   - Declaration: should be declared with `enum class` except for flags where it should be declared with `namespace E<enum_name> { enum Type { ... } }`
@@ -101,64 +108,53 @@ Rules that describe the way to implement.
 
 <details open><summary><font size="5" id="naming-rules">Naming rules</font></summary>
 
-Rules that describe the way to name.
+Rules that describe the way to name.  
+Case conventions enforced by clang-tidy are omitted here.
 
 - General
   - Language: **English** only
   - Word `number`: **do not use `number`. Use `count`, `id` or `index`** _(e.g. carId instead of carNumber)_
   - Plural: **no plural, describe as a container** _(e.g. carList instead of cars)_
   - File name: **same as declared/defined class**, PascalCase for class, PascalCase without leading `E` for enumerator, snake_case for namespace
-  - Folder name: **denomination of the content** as PascalCase for classes and snake_case for namespaces
+  - Folder name: **snake_case**
 - Headers
   - Extension: `.h` only if c compatible, else `.hpp`
-  - Content: only declarations and inline functions and template functions
+  - Content: declarations, and the **implementation region** of a header-only class
 - Sources
   - Extension: `.cpp`
 - Variables
   - Iteration index: **`i, j, k...` are reserved name for iteration index**
-  - Case: **camelCase**
-  - Naming: **same name as type in camelCase** _(e.g. FileWatcher fileWatcher)_
-  - Boolean: **boolean variables must start with `b`, `is` or `has`**
+  - Naming: **same name as type by default** _(e.g. FileWatcher fileWatcher)_. Use a **role name** only when several objects of the same type exist
+  - Boolean: **boolean variables must start with `is`** _(e.g. isToPrint, isWithWheel)_
   - Container: **container variables must end with the type of the container** _(e.g. std::map<string, int> nameAgeMap)_
   - Modifiers _(as class member)_
     - Private/Protected/Public: **do not use any marker**
-    - Constant: **SCREAMING_SNAKE_CASE**
     - Static: **do not use any marker**
 - Functions
-  - Overloading: **function names must be unique**, except for templated functions
-  - Case: **camelCase**
-  - Boolean: **boolean functions must start with `b`, `is` or `has`**
+  - Boolean: **boolean functions must start with `is`** _(e.g. isAbleToWalk, isReadable)_
   - Modifiers _(as method member)_
     - Private/Protected/Public: **do not use any marker**
     - Static: **do not use any marker**
 - Enumerators
-  - Case: **PascalCase with leading `E`** If enum is a flag, use namespace E<enum_name> { enum Type { ... } }
-  - Enum values case: **PascalCase**
+  - Flag declaration: **namespace E\<enum_name\> { enum Type { ... } }**
   - Namespace: **same name as enum without leading `E`**
 - Classes
   - Naming
     - Modifiers
       - Interface _(only virtual pure methods)_: **PascalCase with leading `I` and trailing `able`** _(e.g. IPlayable)_
-      - Abstract: **PascalCase with leading `A`**
       - Static _(only static methods)_: **do not use any marker**
       - Templated: **do not use any marker**
     - Order:
       1. Data involved _(e.g. Car, Shoe, Key)_ _(still no plural)_
       2. Data processing method _(e.g. Watcher, Cleaner, Filter)_
-    - Extension: **the child class name must end with its parent class name**  
+    - Extension: **the implementation class name must end with its interface / parent class name**  
        Abbreviate the parent name if its length is greater than `15`  
        Add a comment just above the parent class to define the used abbreviation
       Other rules in `Types`
 - Methods
-  - Case: **camelCase**. Should start with `get` only if no computation is involved, should return a reference or a pointer.
-- Concepts
-  - Case: **PascalCase with trailing `able`**
-- Namespaces
-  - Case: **snake_case**
-- Types
-  - Case: **PascalCase**
+  - Should start with `get` only if no computation is involved, should return a reference or a pointer.
 - Macros
-  - Case: **SCREAMING_SNAKE_CASE** with leading `P_` for private macros
+  - Private macros: **leading `P_`**
   </details>
 
 <details open><summary><font size="5" id="format-rules">Format rules</font></summary>
